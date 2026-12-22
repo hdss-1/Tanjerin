@@ -1,0 +1,342 @@
+import { Tk } from "theme.slint";
+
+// One petal: contour (computed in Rust), label and click target.
+// Geometry/hit-testing live in radial_geometry.rs — only materials live here.
+component Petal inherits Rectangle {
+    in property <bool> shown: false;
+    in property <bool> active: false;
+    in property <bool> glass: false;
+    in property <bool> dark: true;
+    in property <string> path-data;
+    in property <string> label;
+    in property <float> lx;
+    in property <float> ly;
+    callback clicked;
+
+    width: 420px;
+    height: 420px;
+    visible: shown;
+
+    Path {
+        width: 420px;
+        height: 420px;
+        viewbox-width: 420;
+        viewbox-height: 420;
+        commands: path-data;
+        fill: root.active ? @linear-gradient(160deg, #FFB347 0%, #FF7A2F 50%, #FF4E22 100%)
+            : root.glass ? (root.dark ? @linear-gradient(180deg, #3A2E22D0 0%, #1E1812D0 100%) : @linear-gradient(180deg, #FFFFFFE6 0%, #FFF3E4DD 100%))
+            : (root.dark ? @linear-gradient(180deg, #2E2419 0%, #221A12 100%) : @linear-gradient(180deg, #FFFFFF 0%, #FFF4E6 100%));
+        stroke: root.active ? #FFD9A8 : (root.dark ? #4B3B2B : #EBD9C2);
+        stroke-width: root.active ? 1.5px : 1px;
+    }
+    // Long tool names ("COMPRESS PDF", "REDACT VIDEO") wrap onto two lines and
+    // shrink a little so they always stay inside the petal.
+    Text {
+        x: root.lx * 1px - 10px;
+        y: root.ly * 1px - 9px;
+        width: 96px;
+        height: 40px;
+        text: root.label;
+        color: root.active ? #FFFFFF : (root.dark ? #F8F1E9 : #2B1D11);
+        font-family: "Segoe UI";
+        font-size: root.label.character-count > 9 ? 9.5px : (root.label.character-count > 6 ? 11px : 13px);
+        font-weight: root.active ? 700 : 600;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Label-sized click targets keep the prototype usable; Explorer uses the
+    // same polar geometry in Rust for exact drop selection.
+    TouchArea {
+        x: root.lx * 1px - 10px;
+        y: root.ly * 1px - 9px;
+        width: 96px;
+        height: 40px;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component StatusAction inherits Rectangle {
+    in property <string> text;
+    in property <bool> shown: false;
+    callback clicked;
+    visible: shown;
+    width: 58px;
+    height: 24px;
+    border-radius: 12px;
+    background: ta.has-hover ? #FF7A2F44 : #FF7A2F26;
+    Text {
+        text: root.text;
+        color: #FFB27A;
+        font-family: "Segoe UI";
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component RadialMenu inherits Window {
+    no-frame: true;
+    background: transparent;
+    preferred-width: 420px;
+    preferred-height: 420px;
+    title: "Tanjerin";
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+
+    in property <bool> dark-mode: true;
+    // Runtime switch (Settings → "Glass petals"): translucent petals.
+    in property <bool> glass-enabled: false;
+    in property <bool> menu-visible: false;
+    in property <int> hovered: -1;
+    in property <string> status: "Drop a file here";
+    in property <string> file-count: "1 file";
+    in property <string> file-size: "";
+    in property <bool> status-visible: false;
+    in property <float> progress: 0.0;
+    in property <bool> can-cancel: false;
+    in property <bool> can-reveal: false;
+    in property <bool> can-retry: false;
+    in property <int> segment-count: 3;
+
+    in property <string> segment0-path;
+    in property <string> segment1-path;
+    in property <string> segment2-path;
+    in property <string> segment3-path;
+    in property <string> segment4-path;
+    in property <string> segment5-path;
+
+    in property <string> segment0-label;
+    in property <string> segment1-label;
+    in property <string> segment2-label;
+    in property <string> segment3-label;
+    in property <string> segment4-label;
+    in property <string> segment5-label;
+
+    in property <float> label0-x;
+    in property <float> label0-y;
+    in property <float> label1-x;
+    in property <float> label1-y;
+    in property <float> label2-x;
+    in property <float> label2-y;
+    in property <float> label3-x;
+    in property <float> label3-y;
+    in property <float> label4-x;
+    in property <float> label4-y;
+    in property <float> label5-x;
+    in property <float> label5-y;
+
+    callback format-clicked(int);
+    callback cancel();
+    callback cancel-job();
+    callback retry();
+    callback reveal-output();
+    callback dismiss();
+
+    property <color> ink: dark-mode ? #F8F1E9 : #2B1D11;
+    property <color> muted: dark-mode ? #A89A89 : #8B7762;
+
+    Petal {
+        shown: menu-visible && segment-count > 0;
+        active: hovered == 0;
+        glass: glass-enabled;
+        dark: dark-mode;
+        path-data: segment0-path;
+        label: segment0-label;
+        lx: label0-x;
+        ly: label0-y;
+        clicked => { root.format-clicked(0); }
+    }
+    Petal {
+        shown: menu-visible && segment-count > 1;
+        active: hovered == 1;
+        glass: glass-enabled;
+        dark: dark-mode;
+        path-data: segment1-path;
+        label: segment1-label;
+        lx: label1-x;
+        ly: label1-y;
+        clicked => { root.format-clicked(1); }
+    }
+    Petal {
+        shown: menu-visible && segment-count > 2;
+        active: hovered == 2;
+        glass: glass-enabled;
+        dark: dark-mode;
+        path-data: segment2-path;
+        label: segment2-label;
+        lx: label2-x;
+        ly: label2-y;
+        clicked => { root.format-clicked(2); }
+    }
+    Petal {
+        shown: menu-visible && segment-count > 3;
+        active: hovered == 3;
+        glass: glass-enabled;
+        dark: dark-mode;
+        path-data: segment3-path;
+        label: segment3-label;
+        lx: label3-x;
+        ly: label3-y;
+        clicked => { root.format-clicked(3); }
+    }
+    Petal {
+        shown: menu-visible && segment-count > 4;
+        active: hovered == 4;
+        glass: glass-enabled;
+        dark: dark-mode;
+        path-data: segment4-path;
+        label: segment4-label;
+        lx: label4-x;
+        ly: label4-y;
+        clicked => { root.format-clicked(4); }
+    }
+    Petal {
+        shown: menu-visible && segment-count > 5;
+        active: hovered == 5;
+        glass: glass-enabled;
+        dark: dark-mode;
+        path-data: segment5-path;
+        label: segment5-label;
+        lx: label5-x;
+        ly: label5-y;
+        clicked => { root.format-clicked(5); }
+    }
+
+    // Center hub: tangerine disc with the dropped payload size. Click = cancel.
+    Rectangle {
+        visible: menu-visible;
+        x: 180px;
+        y: 180px;
+        width: 60px;
+        height: 60px;
+        border-radius: 30px;
+        background: Tk.accent-grad;
+        border-width: 2px;
+        border-color: dark-mode ? #14100D : #FBF6EF;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #FF7A2F66;
+        drop-shadow-offset-y: 2px;
+        Text {
+            text: file-size;
+            color: #FFFFFF;
+            font-family: "Segoe UI";
+            font-size: 11px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.cancel(); }
+        }
+    }
+
+    // Status card: Converting… / Done / Failed, local to the radial footprint
+    // so the transparent overlay never becomes a rectangular backdrop.
+    Rectangle {
+        visible: status-visible;
+        x: 66px;
+        y: 322px;
+        width: 288px;
+        height: 70px;
+        border-radius: 18px;
+        background: dark-mode ? #1E1812F5 : #FFFFFFF5;
+        border-width: 1px;
+        border-color: dark-mode ? #3A2F25 : #EADCC9;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 4px;
+
+        Text {
+            x: 16px;
+            y: 11px;
+            width: 192px;
+            height: 18px;
+            text: status;
+            color: ink;
+            font-family: "Segoe UI";
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            x: 16px;
+            y: 35px;
+            width: 192px;
+            height: 5px;
+            border-radius: 3px;
+            background: dark-mode ? #3A2F25 : #EFE2D0;
+            Rectangle {
+                x: 0px;
+                width: parent.width * root.progress;
+                height: parent.height;
+                border-radius: 3px;
+                background: Tk.accent-grad;
+                animate width { duration: 180ms; easing: ease-out; }
+            }
+        }
+        Text {
+            x: 16px;
+            y: 44px;
+            width: 192px;
+            height: 16px;
+            text: file-count;
+            color: muted;
+            font-family: "Segoe UI";
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        // Close (×): hides the card once the job is no longer running.
+        Rectangle {
+            visible: !can-cancel;
+            x: 262px;
+            y: 4px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: close-ta.has-hover ? (dark-mode ? #FFFFFF1F : #00000014) : transparent;
+            Text {
+                text: "×";
+                color: muted;
+                font-family: "Segoe UI";
+                font-size: 16px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            close-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.dismiss(); }
+            }
+        }
+        StatusAction {
+            x: 218px;
+            y: 23px;
+            text: "CANCEL";
+            shown: status-visible && can-cancel;
+            clicked => { root.cancel-job(); }
+        }
+        StatusAction {
+            x: 218px;
+            y: 23px;
+            text: "RETRY";
+            shown: status-visible && !can-cancel && can-retry;
+            clicked => { root.retry(); }
+        }
+        StatusAction {
+            x: 218px;
+            y: 23px;
+            text: "OPEN";
+            shown: status-visible && !can-cancel && !can-retry && can-reveal;
+            clicked => { root.reveal-output(); }
+        }
+    }
+}

@@ -1,0 +1,327 @@
+import { Tk, Backdrop, Header, TButton } from "theme.slint";
+import { MiniBtn } from "controls.slint";
+
+export struct PageItem {
+    page: int,
+    rotation: int,
+}
+
+component SmallBtn inherits Rectangle {
+    in property <bool> dark: true;
+    in property <string> text;
+    in property <bool> accent: false;
+    callback clicked;
+    height: 22px;
+    border-radius: 7px;
+    background: ta.has-hover ? Tk.hover(dark) : Tk.field(dark);
+    border-width: 1px;
+    border-color: Tk.border(dark);
+    Text {
+        text: root.text;
+        color: root.accent ? Tk.accent : Tk.ink(dark);
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Page thumbnails you can drag around. Drag a card onto another position and
+// release; the buttons under each card rotate, copy or remove it.
+component PageGrid inherits Flickable {
+    in property <bool> dark: true;
+    in property <[PageItem]> pages;
+    in property <[image]> thumbs;
+    in property <string> noun: "Page";
+    in property <bool> rotatable: true;
+    callback move(int, int);
+    callback rotate(int);
+    callback duplicate(int);
+    callback remove(int);
+
+    property <length> cw: 116px;
+    property <length> ch: 178px;
+    property <length> gap: 14px;
+    property <int> cols: Math.max(1, Math.floor((self.width + root.gap) / (root.cw + root.gap)));
+    property <int> rows: Math.max(1, Math.ceil(root.pages.length / root.cols));
+    property <int> drag-from: -1;
+    property <int> drop-to: -1;
+    property <bool> dragging: false;
+    property <length> grab-x: 0px;
+    property <length> grab-y: 0px;
+    property <length> ghost-x: 0px;
+    property <length> ghost-y: 0px;
+
+    interactive: false;
+    content-width: self.width;
+    content-height: root.rows * (root.ch + root.gap);
+
+    function cell-x(i: int) -> length {
+        return Math.mod(i, root.cols) * (root.cw + root.gap);
+    }
+    function cell-y(i: int) -> length {
+        return Math.floor(i / root.cols) * (root.ch + root.gap);
+    }
+
+    // where the dragged card would land
+    if root.dragging && root.drop-to >= 0: Rectangle {
+        x: root.cell-x(root.drop-to);
+        y: root.cell-y(root.drop-to);
+        width: root.cw;
+        height: root.ch;
+        border-radius: 14px;
+        background: Tk.accent.with-alpha(0.14);
+        border-width: 2px;
+        border-color: Tk.accent;
+    }
+
+    for item[i] in root.pages: Rectangle {
+        x: root.cell-x(i);
+        y: root.cell-y(i);
+        width: root.cw;
+        height: root.ch;
+        border-radius: 12px;
+        background: Tk.surface(root.dark);
+        border-width: 1px;
+        border-color: Tk.border(root.dark);
+        opacity: (root.dragging && root.drag-from == i) ? 0.3 : 1.0;
+
+        // page thumbnail (rotates as you press 90°)
+        Rectangle {
+            x: 8px;
+            y: 8px;
+            width: 100px;
+            height: 128px;
+            border-radius: 6px;
+            background: #F4F1EC;
+            clip: true;
+            Text {
+                text: "\{item.page}";
+                color: #00000040;
+                font-size: 28px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Image {
+                property <bool> turned: item.rotation == 90 || item.rotation == 270;
+                width: turned ? 128px : 100px;
+                height: turned ? 100px : 128px;
+                x: (100px - self.width) / 2;
+                y: (128px - self.height) / 2;
+                source: root.thumbs[item.page - 1];
+                image-fit: contain;
+                transform-rotation: item.rotation * 1deg;
+            }
+        }
+        // position badge
+        Rectangle {
+            x: 12px;
+            y: 12px;
+            width: 22px;
+            height: 22px;
+            border-radius: 7px;
+            background: Tk.accent-grad;
+            Text {
+                text: "\{i + 1}";
+                color: #FFFFFF;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            x: 8px;
+            y: 140px;
+            width: 100px;
+            height: 14px;
+            text: (root.rotatable && item.rotation != 0) ? "\{root.noun} \{item.page}  ·  \{item.rotation}°" : "\{root.noun} \{item.page}";
+            color: Tk.muted(root.dark);
+            font-size: 10px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            x: 8px;
+            y: 154px;
+            width: 100px;
+            height: 22px;
+            spacing: 4px;
+            if root.rotatable: SmallBtn { dark: root.dark; text: "90°"; clicked => { root.rotate(i); } }
+            SmallBtn { dark: root.dark; text: "Copy"; clicked => { root.duplicate(i); } }
+            SmallBtn { dark: root.dark; text: "×"; accent: true; clicked => { root.remove(i); } }
+        }
+
+        // drag handle = the thumbnail
+        TouchArea {
+            x: 8px;
+            y: 8px;
+            width: 100px;
+            height: 128px;
+            mouse-cursor: MouseCursor.grab;
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    root.drag-from = i;
+                    root.drop-to = i;
+                    root.dragging = false;
+                    root.grab-x = self.mouse-x;
+                    root.grab-y = self.mouse-y;
+                    root.ghost-x = root.cell-x(i);
+                    root.ghost-y = root.cell-y(i);
+                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    if (root.drag-from == i && root.dragging && root.drop-to >= 0 && root.drop-to != i) {
+                        root.move(i, root.drop-to);
+                    }
+                    root.dragging = false;
+                    root.drag-from = -1;
+                    root.drop-to = -1;
+                }
+            }
+            moved => {
+                if (self.pressed && root.drag-from == i) {
+                    let dx = self.mouse-x - root.grab-x;
+                    let dy = self.mouse-y - root.grab-y;
+                    root.ghost-x = root.cell-x(i) + dx;
+                    root.ghost-y = root.cell-y(i) + dy;
+                    if (Math.abs(dx) + Math.abs(dy) > 8px) {
+                        root.dragging = true;
+                    }
+                    let col = Math.clamp(Math.floor((root.ghost-x + root.cw / 2) / (root.cw + root.gap)), 0, root.cols - 1);
+                    let row = Math.clamp(Math.floor((root.ghost-y + root.ch / 2) / (root.ch + root.gap)), 0, root.rows - 1);
+                    root.drop-to = Math.min(row * root.cols + col, root.pages.length - 1);
+                }
+            }
+        }
+    }
+
+    // the card that follows the cursor
+    if root.dragging && root.drag-from >= 0 && root.drag-from < root.pages.length: Rectangle {
+        x: root.ghost-x;
+        y: root.ghost-y;
+        width: root.cw;
+        height: root.ch - 40px;
+        border-radius: 12px;
+        background: #F4F1EC;
+        border-width: 2px;
+        border-color: Tk.accent;
+        opacity: 0.92;
+        clip: true;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000070;
+        drop-shadow-offset-y: 6px;
+        Image {
+            property <int> r: root.pages[root.drag-from].rotation;
+            property <bool> turned: r == 90 || r == 270;
+            width: turned ? 136px : 104px;
+            height: turned ? 104px : 136px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: root.thumbs[root.pages[root.drag-from].page - 1];
+            image-fit: contain;
+            transform-rotation: r * 1deg;
+        }
+    }
+}
+
+export component PdfOrganizeWindow inherits Window {
+    no-frame: false;
+    preferred-width: 600px;
+    preferred-height: 660px;
+    min-width: 520px;
+    min-height: 460px;
+    in property <string> window-title: "Tanjerin PDF Organize";
+    title: window-title;
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+    background: Tk.bg(dark-mode);
+
+    in-out property <bool> dark-mode: true;
+    in property <string> source-summary: "1 PDF";
+    in property <string> heading: "Organize PDF pages";
+    in property <string> order-label: "";
+    in property <string> order-help: "";
+    in property <string> apply-label: "Create copy";
+    // Kept for the backend: always the serialized form of `pages`.
+    in-out property <string> order: "1";
+    in-out property <[PageItem]> pages;
+    in property <[image]> thumbs;
+    in property <string> item-noun: "Page";
+    in property <bool> rotatable: true;
+    callback apply(string);
+    callback close-window();
+    callback move-item(int, int);
+    callback rotate-item(int);
+    callback duplicate-item(int);
+    callback remove-item(int);
+    callback reset-items();
+
+    Backdrop { dark: root.dark-mode; }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+
+        Header {
+            dark: root.dark-mode;
+            title: heading;
+            subtitle: source-summary;
+        }
+        HorizontalLayout {
+            Text {
+                text: root.pages.length == 0 ? "Nothing left. Press Reset." : "\{root.pages.length} in the new file. Drag a card to reorder.";
+                color: Tk.muted(root.dark-mode);
+                font-size: 12px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            MiniBtn {
+                dark: root.dark-mode;
+                text: "Reset";
+                font: 12px;
+                width: 64px;
+                height: 30px;
+                clicked => { root.reset-items(); }
+            }
+        }
+        PageGrid {
+            vertical-stretch: 1;
+            dark: root.dark-mode;
+            pages: root.pages;
+            thumbs: root.thumbs;
+            noun: root.item-noun;
+            rotatable: root.rotatable;
+            move(from, to) => { root.move-item(from, to); }
+            rotate(i) => { root.rotate-item(i); }
+            duplicate(i) => { root.duplicate-item(i); }
+            remove(i) => { root.remove-item(i); }
+        }
+        Text {
+            text: order-help;
+            color: Tk.muted(root.dark-mode);
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            TButton {
+                dark: root.dark-mode;
+                text: "Cancel";
+                clicked => { root.close-window(); }
+            }
+            TButton {
+                dark: root.dark-mode;
+                text: apply-label;
+                primary: true;
+                clicked => { root.apply(root.order); }
+            }
+        }
+    }
+}

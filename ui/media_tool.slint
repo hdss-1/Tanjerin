@@ -1,0 +1,278 @@
+import { Tk, Backdrop, Header, TButton, TField } from "theme.slint";
+import { TSlider, TChips, TStepper, RegionPreview } from "controls.slint";
+import { Timeline, RegionEditor } from "editors.slint";
+
+// The Rust side fills start-seconds / duration-seconds / speed / fourth-value
+// with tool-specific meanings (see the comments per tool). Friendly controls
+// below read and write those same strings.
+export component MediaToolWindow inherits Window {
+    no-frame: false;
+    preferred-width: 540px;
+    preferred-height: 560px;
+    min-width: 460px;
+    title: "Tanjerin Tool";
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+    background: Tk.bg(dark-mode);
+
+    in-out property <bool> dark-mode: true;
+    in property <string> tool-title: "Media tool";
+    in property <string> source-summary: "1 file";
+    in property <bool> speed-visible: false;
+    in property <bool> duration-visible: true;
+    in property <bool> fourth-visible: false;
+    in property <string> start-label: "Start (seconds)";
+    in property <string> duration-label: "Duration (seconds)";
+    in property <string> speed-label: "Speed multiplier";
+    in property <string> fourth-label: "Fourth value";
+    in property <string> hint: "The source is preserved; output is a new sibling file.";
+    in-out property <string> start-seconds: "0";
+    in-out property <string> duration-seconds: "30";
+    in-out property <string> speed: "2";
+    in-out property <string> fourth-value: "0";
+    // Filled asynchronously by Rust once the file has been probed.
+    in property <float> duration: 0;
+    in property <[float]> peaks;
+    in property <[image]> thumbs;
+    in property <image> preview;
+    callback apply(string, string, string, string);
+    callback close-window();
+
+    property <string> t: tool-title;
+    property <bool> known: t == "TRIM VIDEO" || t == "TRIM AUDIO" || t == "CROP VIDEO" || t == "SPEED VIDEO" || t == "VIDEO FRAME" || t == "SPLIT VIDEO" || t == "GIF" || t == "REDACT VIDEO" || t == "NORMALIZE" || t == "VISUALIZER" || t == "BLEEP" || t == "CHANNELS";
+
+    Backdrop { dark: root.dark-mode; }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        Header {
+            dark: root.dark-mode;
+            title: tool-title;
+            subtitle: source-summary;
+        }
+        Text {
+            text: t == "TRIM VIDEO" ? "Keep one part of the video. Choose where it starts and how long it lasts."
+                : t == "TRIM AUDIO" ? "Keep one part of the audio. Choose where it starts and how long it lasts."
+                : t == "CROP VIDEO" ? "Cut the edges. The picture stays centered."
+                : t == "SPEED VIDEO" ? "Make the video faster or slower."
+                : t == "VIDEO FRAME" ? "Save still pictures from the video."
+                : t == "SPLIT VIDEO" ? "Cut the video into equal parts."
+                : t == "GIF" ? "Make an animated GIF."
+                : t == "REDACT VIDEO" ? "Hide a part of the picture for the whole video."
+                : t == "NORMALIZE" ? "Even out the volume."
+                : t == "VISUALIZER" ? "Turn the audio into a moving waveform video."
+                : t == "BLEEP" ? "Replace one moment with a beep."
+                : t == "CHANNELS" ? "Choose mono, stereo or surround."
+                : hint;
+            color: Tk.ink(root.dark-mode);
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        // Trim: drag the handles on the timeline; steppers fine-tune.
+        if t == "TRIM VIDEO" || t == "TRIM AUDIO": VerticalLayout {
+            spacing: 14px;
+            if root.duration > 0: Timeline {
+                dark: root.dark-mode;
+                duration: root.duration;
+                peaks: root.peaks;
+                thumbs: root.thumbs;
+                min-len: 0.5;
+                range-label: "Keep";
+                start-text <=> root.start-seconds;
+                len-text <=> root.duration-seconds;
+            }
+            if root.duration <= 0: Text {
+                text: "Reading the file...  You can also set the times below.";
+                color: Tk.muted(root.dark-mode);
+                font-size: 11px;
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                TStepper { dark: root.dark-mode; label: "Start at"; unit: "sec"; step: 1; text <=> root.start-seconds; }
+                TStepper { dark: root.dark-mode; label: "Keep for"; unit: "sec"; min: 1; step: 1; text <=> root.duration-seconds; }
+            }
+        }
+
+        // Crop: width/height percent (centered)
+        if t == "CROP VIDEO": VerticalLayout {
+            spacing: 14px;
+            RegionPreview {
+                dark: root.dark-mode;
+                frame: root.preview;
+                height: 180px;
+                rx: (100 - root.start-seconds.to-float()) / 2;
+                ry: (100 - root.duration-seconds.to-float()) / 2;
+                rw: root.start-seconds.to-float();
+                rh: root.duration-seconds.to-float();
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                TSlider { dark: root.dark-mode; label: "Keep width"; suffix: "%"; min: 1; text <=> root.start-seconds; }
+                TSlider { dark: root.dark-mode; label: "Keep height"; suffix: "%"; min: 1; text <=> root.duration-seconds; }
+            }
+        }
+
+        // Speed: speed field
+        if t == "SPEED VIDEO": TChips {
+            dark: root.dark-mode;
+            label: "Speed";
+            options: ["0.25×", "0.5×", "1.5×", "2×", "3×", "4×"];
+            columns: 6;
+            selected: root.speed == "0.25" ? 0 : (root.speed == "0.5" ? 1 : (root.speed == "1.5" ? 2 : (root.speed == "2" ? 3 : (root.speed == "3" ? 4 : (root.speed == "4" ? 5 : -1)))));
+            picked(i) => { root.speed = ["0.25", "0.5", "1.5", "2", "3", "4"][i]; }
+        }
+
+        // Video frames: start=time, duration=interval, speed=count
+        if t == "VIDEO FRAME": VerticalLayout {
+            spacing: 14px;
+            TStepper { dark: root.dark-mode; label: "First frame at"; unit: "sec"; step: 1; text <=> root.start-seconds; }
+            TStepper { dark: root.dark-mode; label: "Then every"; unit: "sec"; min: 0.5; step: 0.5; text <=> root.duration-seconds; }
+            TSlider { dark: root.dark-mode; label: "How many pictures"; min: 1; max: 100; text <=> root.speed; }
+        }
+
+        // Split: start=seconds per part
+        if t == "SPLIT VIDEO": VerticalLayout {
+            spacing: 14px;
+            TChips {
+                dark: root.dark-mode;
+                label: "Length of each part";
+                options: ["10 sec", "30 sec", "1 min", "2 min", "5 min"];
+                columns: 5;
+                selected: root.start-seconds == "10" ? 0 : (root.start-seconds == "30" ? 1 : (root.start-seconds == "60" ? 2 : (root.start-seconds == "120" ? 3 : (root.start-seconds == "300" ? 4 : -1))));
+                picked(i) => { root.start-seconds = ["10", "30", "60", "120", "300"][i]; }
+            }
+            TStepper { dark: root.dark-mode; label: "Or a custom length"; unit: "sec"; min: 1; max: 3600; step: 5; text <=> root.start-seconds; }
+        }
+
+        // GIF: start=fps, duration=max width, speed=max height (auto), fourth=loops
+        if t == "GIF": VerticalLayout {
+            spacing: 14px;
+            TSlider { dark: root.dark-mode; label: "Smoothness (frames per second)"; min: 1; max: 30; text <=> root.start-seconds; }
+            TChips {
+                dark: root.dark-mode;
+                label: "Width";
+                options: ["320 px", "480 px", "640 px", "800 px", "1280 px"];
+                columns: 5;
+                selected: root.duration-seconds == "320" ? 0 : (root.duration-seconds == "480" ? 1 : (root.duration-seconds == "640" ? 2 : (root.duration-seconds == "800" ? 3 : (root.duration-seconds == "1280" ? 4 : -1))));
+                picked(i) => { root.duration-seconds = ["320", "480", "640", "800", "1280"][i]; }
+            }
+            TChips {
+                dark: root.dark-mode;
+                label: "Repeat";
+                options: ["Forever", "Once", "3 times"];
+                columns: 3;
+                selected: root.fourth-value == "0" ? 0 : (root.fourth-value == "1" ? 1 : (root.fourth-value == "3" ? 2 : -1));
+                picked(i) => { root.fourth-value = ["0", "1", "3"][i]; }
+            }
+        }
+
+        // Redact: start=X, duration=Y, speed=W, fourth=H. Draw the box on a frame.
+        if t == "REDACT VIDEO": VerticalLayout {
+            spacing: 10px;
+            RegionEditor {
+                dark: root.dark-mode;
+                preview: root.preview;
+                rx <=> root.start-seconds;
+                ry <=> root.duration-seconds;
+                rw <=> root.speed;
+                rh <=> root.fourth-value;
+            }
+            Text {
+                text: "Drag on the picture to draw the area that will be hidden. Drag its corners to resize.";
+                color: Tk.muted(root.dark-mode);
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+
+        // Normalize: start=target LUFS
+        if t == "NORMALIZE": TChips {
+            dark: root.dark-mode;
+            label: "Loudness";
+            options: ["Broadcast (-23)", "Podcast / streaming (-16)", "Music apps (-14)"];
+            columns: 3;
+            selected: root.start-seconds == "-23" ? 0 : (root.start-seconds == "-16" ? 1 : (root.start-seconds == "-14" ? 2 : -1));
+            picked(i) => { root.start-seconds = ["-23", "-16", "-14"][i]; }
+        }
+
+        // Visualizer: start=width, duration=height
+        if t == "VISUALIZER": TChips {
+            dark: root.dark-mode;
+            label: "Video size";
+            options: ["640 × 360", "1280 × 720", "1920 × 1080"];
+            columns: 3;
+            selected: root.start-seconds == "640" ? 0 : (root.start-seconds == "1280" ? 1 : (root.start-seconds == "1920" ? 2 : -1));
+            picked(i) => {
+                root.start-seconds = ["640", "1280", "1920"][i];
+                root.duration-seconds = ["360", "720", "1080"][i];
+            }
+        }
+
+        // Bleep: pick the moment on the waveform.
+        if t == "BLEEP": VerticalLayout {
+            spacing: 14px;
+            if root.duration > 0: Timeline {
+                dark: root.dark-mode;
+                duration: root.duration;
+                peaks: root.peaks;
+                min-len: 0.5;
+                range-label: "Beep";
+                start-text <=> root.start-seconds;
+                len-text <=> root.duration-seconds;
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                TStepper { dark: root.dark-mode; label: "Beep starts at"; unit: "sec"; step: 1; text <=> root.start-seconds; }
+                TStepper { dark: root.dark-mode; label: "Beep lasts"; unit: "sec"; min: 0.5; max: 60; step: 0.5; text <=> root.duration-seconds; }
+            }
+        }
+
+        // Channels: start=channel count
+        if t == "CHANNELS": TChips {
+            dark: root.dark-mode;
+            label: "Output";
+            options: ["Mono", "Stereo", "Surround 5.1", "Surround 7.1"];
+            columns: 4;
+            selected: root.start-seconds == "1" ? 0 : (root.start-seconds == "2" ? 1 : (root.start-seconds == "6" ? 2 : (root.start-seconds == "8" ? 3 : -1)));
+            picked(i) => { root.start-seconds = ["1", "2", "6", "8"][i]; }
+        }
+
+        // Fallback for any tool not listed above: the plain fields.
+        if !root.known: VerticalLayout {
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 14px;
+                TField { dark: root.dark-mode; label: start-label; text <=> root.start-seconds; }
+                if duration-visible: TField { dark: root.dark-mode; label: duration-label; text <=> root.duration-seconds; }
+                if !duration-visible: Rectangle { }
+            }
+            if speed-visible || fourth-visible: HorizontalLayout {
+                spacing: 14px;
+                if speed-visible: TField { dark: root.dark-mode; label: speed-label; text <=> root.speed; }
+                if !speed-visible: Rectangle { }
+                if fourth-visible: TField { dark: root.dark-mode; label: fourth-label; text <=> root.fourth-value; }
+                if !fourth-visible: Rectangle { }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            TButton {
+                dark: root.dark-mode;
+                text: "Cancel";
+                clicked => { root.close-window(); }
+            }
+            TButton {
+                dark: root.dark-mode;
+                text: "Create copy";
+                primary: true;
+                clicked => { root.apply(root.start-seconds, root.duration-seconds, root.speed, root.fourth-value); }
+            }
+        }
+    }
+}

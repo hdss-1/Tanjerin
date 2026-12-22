@@ -1,0 +1,8 @@
+/target/
+*.log
+
+/dist/staging/
+/dist/TanjerinSetup.exe
+.env
+.env.*
+!.env.example

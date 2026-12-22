@@ -1,0 +1,245 @@
+// Tanjerin design system — "Citrus Night / Citrus Day".
+// Warm near-black (or warm cream) surfaces, one hot tangerine accent,
+// generous rounding, hairline borders. Every window shares these tokens.
+
+export global Tk {
+    out property <color> accent: #FF7A2F;
+    out property <color> accent-hi: #FFA43D;
+    out property <color> accent-lo: #FF4E22;
+    out property <color> danger: #FF5C5C;
+    out property <brush> accent-grad: @linear-gradient(135deg, #FFA43D 0%, #FF7A2F 50%, #FF4E22 100%);
+
+    pure public function bg(d: bool) -> color { d ? #14100D : #FBF6EF }
+    pure public function surface(d: bool) -> color { d ? #1E1812 : #FFFFFF }
+    pure public function field(d: bool) -> color { d ? #110D0A : #F7EFE4 }
+    pure public function border(d: bool) -> color { d ? #3A2F25 : #EADCC9 }
+    pure public function ink(d: bool) -> color { d ? #F8F1E9 : #2B1D11 }
+    pure public function muted(d: bool) -> color { d ? #A89A89 : #8B7762 }
+    pure public function hover(d: bool) -> color { d ? #FFFFFF12 : #FF7A2F14 }
+}
+
+// Soft tangerine glow in the corner of every window.
+export component Backdrop inherits Rectangle {
+    in property <bool> dark: true;
+    background: Tk.bg(dark);
+    clip: true;
+    Rectangle {
+        x: parent.width - 220px;
+        y: -180px;
+        width: 380px;
+        height: 380px;
+        border-radius: 190px;
+        background: @radial-gradient(circle, Tk.accent.with-alpha(dark ? 0.30 : 0.22) 0%, Tk.accent.with-alpha(0.0) 70%);
+    }
+    Rectangle {
+        x: -200px;
+        y: parent.height - 160px;
+        width: 340px;
+        height: 340px;
+        border-radius: 170px;
+        background: @radial-gradient(circle, Tk.accent-hi.with-alpha(dark ? 0.12 : 0.16) 0%, Tk.accent-hi.with-alpha(0.0) 70%);
+    }
+}
+
+// Window title block: small tangerine mark + title + subtitle.
+export component Header inherits HorizontalLayout {
+    in property <bool> dark: true;
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 14px;
+    alignment: start;
+
+    Image {
+        width: 44px;
+        height: 44px;
+        source: @image-url("../assets/logo-256.png");
+        image-fit: contain;
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: title;
+            color: Tk.ink(dark);
+            font-size: 20px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        if subtitle != "": Text {
+            text: subtitle;
+            color: Tk.muted(dark);
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+// Rounded raised surface.
+export component Card inherits Rectangle {
+    in property <bool> dark: true;
+    background: Tk.surface(dark);
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Tk.border(dark);
+}
+
+export component TButton inherits Rectangle {
+    in property <bool> dark: true;
+    in property <string> text;
+    in property <bool> primary: false;
+    callback clicked;
+
+    min-height: 38px;
+    min-width: 96px;
+    border-radius: 12px;
+    background: primary ? Tk.accent-grad : (ta.has-hover ? Tk.hover(dark) : transparent);
+    border-width: primary ? 0px : 1px;
+    border-color: Tk.border(dark);
+    opacity: ta.pressed ? 0.82 : 1.0;
+    animate opacity { duration: 90ms; }
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.text;
+        color: primary ? #FFFFFF : Tk.ink(dark);
+        font-size: 13px;
+        font-weight: primary ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TToggle inherits Rectangle {
+    in property <bool> dark: true;
+    in-out property <bool> checked: false;
+
+    width: 46px;
+    height: 26px;
+    border-radius: 13px;
+    background: checked ? Tk.accent : (dark ? #3A2F25 : #D8C9B6);
+    animate background { duration: 140ms; }
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: #FFFFFF;
+        animate x { duration: 160ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; }
+    }
+}
+
+export component SettingRow inherits HorizontalLayout {
+    in property <bool> dark: true;
+    in property <string> title;
+    in property <string> description;
+    in-out property <bool> checked: false;
+    spacing: 16px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: title;
+            color: Tk.ink(dark);
+            font-size: 14px;
+            font-weight: 600;
+        }
+        if description != "": Text {
+            text: description;
+            color: Tk.muted(dark);
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        TToggle {
+            dark: root.dark;
+            checked <=> root.checked;
+        }
+    }
+}
+
+export component Divider inherits Rectangle {
+    in property <bool> dark: true;
+    height: 1px;
+    background: Tk.border(dark);
+}
+
+export component TField inherits VerticalLayout {
+    in property <bool> dark: true;
+    in property <string> label;
+    in-out property <string> text;
+    spacing: 6px;
+
+    Text {
+        text: label;
+        color: Tk.muted(dark);
+        font-size: 11px;
+        font-weight: 600;
+        overflow: elide;
+    }
+    Rectangle {
+        height: 40px;
+        border-radius: 11px;
+        background: Tk.field(dark);
+        border-width: 1px;
+        border-color: input.has-focus ? Tk.accent : Tk.border(dark);
+        animate border-color { duration: 120ms; }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            input := TextInput {
+                text <=> root.text;
+                color: Tk.ink(dark);
+                font-family: "Consolas";
+                font-size: 13px;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Tk.accent;
+                selection-foreground-color: #FFFFFF;
+            }
+        }
+    }
+}
+
+// Recessed read-only text well (history, shelf).
+export component Well inherits Rectangle {
+    in property <bool> dark: true;
+    in property <string> text;
+    background: Tk.field(dark);
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Tk.border(dark);
+    clip: true;
+    Text {
+        x: 14px;
+        y: 12px;
+        width: parent.width - 28px;
+        height: parent.height - 24px;
+        text: root.text;
+        color: Tk.ink(dark);
+        font-family: "Consolas";
+        font-size: 12px;
+        vertical-alignment: top;
+        overflow: elide;
+    }
+}

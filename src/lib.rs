@@ -1,0 +1,17 @@
+pub mod archive_tools;
+pub mod capabilities;
+pub mod detection;
+pub mod file_actions;
+pub mod history;
+pub mod image_conversion;
+pub mod image_tools;
+pub mod media_conversion;
+pub mod office_conversion;
+pub mod pdf_conversion;
+pub mod previews;
+pub mod qr_tools;
+pub mod radial_geometry;
+pub mod settings;
+pub mod subtitle_conversion;
+pub mod svg_conversion;
+pub mod tools;

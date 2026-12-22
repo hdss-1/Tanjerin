@@ -1,0 +1,323 @@
+import { Tk } from "theme.slint";
+
+// ---------------------------------------------------------------------------
+// Timeline: waveform (audio) or filmstrip (video) with a draggable selection.
+//   drag the left/right edge  -> change start / end
+//   drag the middle           -> move the whole selection
+//   click outside the range   -> jump the nearest edge there
+// `start-text` / `len-text` are the strings the Rust backend already parses.
+// ---------------------------------------------------------------------------
+export component Timeline inherits VerticalLayout {
+    in property <bool> dark: true;
+    in property <float> duration: 0;
+    in property <[float]> peaks;
+    in property <[image]> thumbs;
+    in property <float> min-len: 0.5;
+    in property <string> range-label: "Selected";
+    in-out property <string> start-text;
+    in-out property <string> len-text;
+
+    property <float> total: Math.max(root.duration, 1);
+    property <float> s: Math.clamp(root.start-text.to-float(), 0, root.total);
+    property <float> e: Math.clamp(root.s + root.len-text.to-float(), root.s, root.total);
+    property <int> grab: 0;
+    property <float> grab-offset: 0;
+
+    spacing: 8px;
+
+    pure function fmt(t: float) -> string {
+        let m = Math.floor(t / 60);
+        let sec = Math.round((t - m * 60) * 10) / 10;
+        return "\{m}:\{sec < 10 ? "0" : ""}\{sec}";
+    }
+
+    function write(ns: float, ne: float) {
+        let a = Math.round(Math.clamp(ns, 0, root.total) * 10) / 10;
+        let b = Math.round(Math.clamp(ne, 0, root.total) * 10) / 10;
+        root.start-text = "\{a}";
+        root.len-text = "\{Math.round((b - a) * 10) / 10}";
+    }
+
+    function at(x: length, w: length) -> float {
+        return Math.clamp(x / w, 0, 1) * root.total;
+    }
+
+    HorizontalLayout {
+        Text {
+            text: "Start " + root.fmt(root.s);
+            color: Tk.muted(root.dark);
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.range-label + " " + root.fmt(root.e - root.s);
+            color: Tk.accent;
+            font-size: 12px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: "End " + root.fmt(root.e);
+            color: Tk.muted(root.dark);
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-alignment: right;
+            horizontal-stretch: 1;
+        }
+    }
+
+    track := Rectangle {
+        height: 84px;
+        border-radius: 12px;
+        background: Tk.field(root.dark);
+        border-width: 1px;
+        border-color: Tk.border(root.dark);
+        clip: true;
+
+        // video filmstrip
+        HorizontalLayout {
+            for img in root.thumbs: Image {
+                source: img;
+                image-fit: cover;
+                horizontal-stretch: 1;
+                opacity: 0.9;
+            }
+        }
+        // audio waveform
+        for p[i] in root.peaks: Rectangle {
+            x: i * track.width / root.peaks.length;
+            width: Math.max(track.width / root.peaks.length - 1px, 1px);
+            height: Math.max(p * (track.height - 16px), 3px);
+            y: (track.height - self.height) / 2;
+            border-radius: 1px;
+            background: Tk.ink(root.dark).with-alpha(0.55);
+        }
+
+        // dim everything outside the selection
+        Rectangle {
+            x: 0px;
+            width: track.width * root.s / root.total;
+            background: #000000A8;
+        }
+        Rectangle {
+            x: track.width * root.e / root.total;
+            width: track.width - self.x;
+            background: #000000A8;
+        }
+        // selection frame
+        Rectangle {
+            x: track.width * root.s / root.total;
+            width: Math.max(track.width * (root.e - root.s) / root.total, 4px);
+            border-width: 2px;
+            border-color: Tk.accent;
+            background: Tk.accent.with-alpha(0.10);
+        }
+        // handles
+        Rectangle {
+            x: track.width * root.s / root.total - 1px;
+            width: 12px;
+            border-radius: 6px;
+            background: Tk.accent-grad;
+            Rectangle {
+                width: 2px;
+                height: 22px;
+                border-radius: 1px;
+                background: #FFFFFFCC;
+            }
+        }
+        Rectangle {
+            x: track.width * root.e / root.total - 11px;
+            width: 12px;
+            border-radius: 6px;
+            background: Tk.accent-grad;
+            Rectangle {
+                width: 2px;
+                height: 22px;
+                border-radius: 1px;
+                background: #FFFFFFCC;
+            }
+        }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.ew-resize;
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    let sx = track.width * root.s / root.total;
+                    let ex = track.width * root.e / root.total;
+                    let x = self.mouse-x;
+                    if (Math.abs(x - sx) <= 16px) {
+                        root.grab = 1;
+                    } else if (Math.abs(x - ex) <= 16px) {
+                        root.grab = 2;
+                    } else if (x > sx && x < ex) {
+                        root.grab = 3;
+                        root.grab-offset = root.at(x, self.width) - root.s;
+                    } else if (x <= sx) {
+                        root.grab = 1;
+                        root.write(Math.min(root.at(x, self.width), root.e - root.min-len), root.e);
+                    } else {
+                        root.grab = 2;
+                        root.write(root.s, Math.max(root.at(x, self.width), root.s + root.min-len));
+                    }
+                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    root.grab = 0;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    let t = root.at(self.mouse-x, self.width);
+                    if (root.grab == 1) {
+                        root.write(Math.min(t, root.e - root.min-len), root.e);
+                    } else if (root.grab == 2) {
+                        root.write(root.s, Math.max(t, root.s + root.min-len));
+                    } else if (root.grab == 3) {
+                        let len = root.e - root.s;
+                        let ns = Math.clamp(t - root.grab-offset, 0, root.total - len);
+                        root.write(ns, ns + len);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RegionEditor: the real picture with a draggable rectangle (values in %).
+//   drag inside the box      -> move
+//   drag a corner            -> resize
+//   drag on empty picture    -> draw a new box
+// ---------------------------------------------------------------------------
+export component RegionEditor inherits Rectangle {
+    in property <bool> dark: true;
+    in property <image> preview;
+    in property <bool> dim-outside: true;
+    in-out property <string> rx;
+    in-out property <string> ry;
+    in-out property <string> rw;
+    in-out property <string> rh;
+
+    property <float> aspect: root.preview.height > 0 ? root.preview.width / root.preview.height : 1.6;
+    property <length> dw: self.height * root.aspect;
+    property <float> sel-x: Math.clamp(root.rx.to-float(), 0, 100);
+    property <float> sel-y: Math.clamp(root.ry.to-float(), 0, 100);
+    property <float> sel-w: Math.clamp(root.rw.to-float(), 1, 100);
+    property <float> sel-h: Math.clamp(root.rh.to-float(), 1, 100);
+    // 0 none, 1 move, 2 top-left, 3 top-right, 4 bottom-left, 5 bottom-right, 6 draw
+    property <int> mode: 0;
+    property <float> anchor-x: 0;
+    property <float> anchor-y: 0;
+    property <float> off-x: 0;
+    property <float> off-y: 0;
+
+    height: Math.min(self.width / root.aspect, 300px);
+    border-radius: 12px;
+    background: @linear-gradient(135deg, Tk.accent-hi.with-alpha(0.28) 0%, Tk.accent-lo.with-alpha(0.18) 100%);
+    border-width: 1px;
+    border-color: Tk.border(root.dark);
+    clip: true;
+
+    function put(nx: float, ny: float, nw: float, nh: float) {
+        root.rx = "\{Math.round(Math.clamp(nx, 0, 100))}";
+        root.ry = "\{Math.round(Math.clamp(ny, 0, 100))}";
+        root.rw = "\{Math.round(Math.clamp(nw, 1, 100))}";
+        root.rh = "\{Math.round(Math.clamp(nh, 1, 100))}";
+    }
+
+    area := Rectangle {
+        x: (parent.width - root.dw) / 2;
+        width: root.dw;
+        height: parent.height;
+
+        Image {
+            source: root.preview;
+            width: parent.width;
+            height: parent.height;
+            image-fit: fill;
+        }
+        // dim outside
+        Rectangle { x: 0px; y: 0px; width: parent.width; height: parent.height * root.sel-y / 100; background: #000000A0; visible: root.dim-outside; }
+        Rectangle { x: 0px; y: parent.height * (root.sel-y + root.sel-h) / 100; width: parent.width; height: parent.height - self.y; background: #000000A0; visible: root.dim-outside; }
+        Rectangle { x: 0px; y: parent.height * root.sel-y / 100; width: parent.width * root.sel-x / 100; height: parent.height * root.sel-h / 100; background: #000000A0; visible: root.dim-outside; }
+        Rectangle { x: parent.width * (root.sel-x + root.sel-w) / 100; y: parent.height * root.sel-y / 100; width: parent.width - self.x; height: parent.height * root.sel-h / 100; background: #000000A0; visible: root.dim-outside; }
+
+        // the box
+        box := Rectangle {
+            x: parent.width * root.sel-x / 100;
+            y: parent.height * root.sel-y / 100;
+            width: parent.width * root.sel-w / 100;
+            height: parent.height * root.sel-h / 100;
+            border-width: 2px;
+            border-color: Tk.accent;
+            background: Tk.accent.with-alpha(root.dim-outside ? 0.0 : 0.25);
+        }
+        // corner handles
+        for c in [{ cx: 0, cy: 0 }, { cx: 1, cy: 0 }, { cx: 0, cy: 1 }, { cx: 1, cy: 1 }]: Rectangle {
+            x: box.x + box.width * c.cx - 7px;
+            y: box.y + box.height * c.cy - 7px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: #FFFFFF;
+            border-width: 3px;
+            border-color: Tk.accent;
+        }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.crosshair;
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    let mx = self.mouse-x;
+                    let my = self.mouse-y;
+                    let bx = box.x;
+                    let by = box.y;
+                    let bw = box.width;
+                    let bh = box.height;
+                    let r = 16px;
+                    let px = Math.clamp(mx / self.width, 0, 1) * 100;
+                    let py = Math.clamp(my / self.height, 0, 1) * 100;
+                    if (Math.abs(mx - bx) <= r && Math.abs(my - by) <= r) {
+                        root.mode = 2;
+                        root.anchor-x = root.sel-x + root.sel-w;
+                        root.anchor-y = root.sel-y + root.sel-h;
+                    } else if (Math.abs(mx - (bx + bw)) <= r && Math.abs(my - by) <= r) {
+                        root.mode = 3;
+                        root.anchor-x = root.sel-x;
+                        root.anchor-y = root.sel-y + root.sel-h;
+                    } else if (Math.abs(mx - bx) <= r && Math.abs(my - (by + bh)) <= r) {
+                        root.mode = 4;
+                        root.anchor-x = root.sel-x + root.sel-w;
+                        root.anchor-y = root.sel-y;
+                    } else if (Math.abs(mx - (bx + bw)) <= r && Math.abs(my - (by + bh)) <= r) {
+                        root.mode = 5;
+                        root.anchor-x = root.sel-x;
+                        root.anchor-y = root.sel-y;
+                    } else if (mx > bx && mx < bx + bw && my > by && my < by + bh) {
+                        root.mode = 1;
+                        root.off-x = px - root.sel-x;
+                        root.off-y = py - root.sel-y;
+                    } else {
+                        root.mode = 6;
+                        root.anchor-x = px;
+                        root.anchor-y = py;
+                        root.put(px, py, 1, 1);
+                    }
+                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    root.mode = 0;
+                }
+            }
+            moved => {
+                if (self.pressed && root.mode != 0) {
+                    let px = Math.clamp(self.mouse-x / self.width, 0, 1) * 100;
+                    let py = Math.clamp(self.mouse-y / self.height, 0, 1) * 100;
+                    if (root.mode == 1) {
+                        root.put(Math.clamp(px - root.off-x, 0, 100 - root.sel-w), Math.clamp(py - root.off-y, 0, 100 - root.sel-h), root.sel-w, root.sel-h);
+                    } else {
+                        root.put(Math.min(px, root.anchor-x), Math.min(py, root.anchor-y), Math.max(Math.abs(px - root.anchor-x), 1), Math.max(Math.abs(py - root.anchor-y), 1));
+                    }
+                }
+            }
+        }
+    }
+}

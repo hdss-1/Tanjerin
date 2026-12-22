@@ -1,0 +1,73 @@
+[package]
+name = "tanjerin-dragdrop-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["avif", "bmp", "jpeg", "png", "tiff", "webp"] }
+png = "0.18.1"
+resvg = "0.48.1"
+flate2 = "1.1.10"
+calamine = "0.37.0"
+rust_xlsxwriter = "0.100.0"
+pdf-extract = "0.12.1"
+pdf-render = "1.1.0"
+lopdf = "0.42.0"
+quick-xml = "0.42.0"
+rqrr = "0.8.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+tar = "0.4.44"
+raw-window-handle = "0.6.2"
+slint = { version = "1.18.1", features = ["raw-window-handle-06"] }
+windows-collections = "0.3.2"
+windows-future = "0.3.2"
+windows = { version = "0.62.2", features = [
+    "ApplicationModel_DataTransfer",
+    "Foundation",
+    "Storage",
+    "Storage_Search",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62.2"
+
+[build-dependencies]
+embed-resource = "3.0.12"
+slint-build = "1.18.1"
+
+[dev-dependencies]
+qrcode = "0.14.1"
+
+[[bin]]
+name = "dragdrop_spike"
+path = "src/bin/dragdrop_spike.rs"
+
+[[bin]]
+name = "hybrid_drag_spike"
+path = "src/bin/hybrid_drag_spike.rs"
+
+[[bin]]
+name = "tanjerin_setup"
+path = "src/bin/tanjerin_setup.rs"
+
+[profile.release]
+strip = true

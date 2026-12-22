@@ -1,0 +1,362 @@
+import { Tk } from "theme.slint";
+
+// Interactive controls: every tool parameter is picked with these instead of
+// being typed as a magic code. They read/write the same string values the Rust
+// side already parses, so the backend contract is unchanged.
+
+export component MiniBtn inherits Rectangle {
+    in property <bool> dark: true;
+    in property <string> text;
+    in property <bool> accent: false;
+    in property <length> font: 13px;
+    callback clicked;
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 10px;
+    background: ta.has-hover ? Tk.hover(dark) : (accent ? Tk.accent.with-alpha(0.18) : transparent);
+    border-width: 1px;
+    border-color: Tk.border(dark);
+    opacity: ta.pressed ? 0.7 : 1.0;
+    Text {
+        text: root.text;
+        color: root.accent ? Tk.accent : Tk.ink(dark);
+        font-size: root.font;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Drag slider. `text` holds the number as a string (what the backend parses).
+export component TSlider inherits VerticalLayout {
+    in property <bool> dark: true;
+    in property <string> label;
+    in property <string> suffix: "";
+    in property <float> min: 0;
+    in property <float> max: 100;
+    in property <float> step: 1;
+    in-out property <string> text;
+
+    property <float> v: Math.clamp(text.to-float(), min, max);
+    property <float> frac: max > min ? (v - min) / (max - min) : 0;
+    spacing: 6px;
+
+    function set-from(x: length, w: length) {
+        let travel = Math.max(w - 18px, 1px);
+        let r = Math.clamp((x - 9px) / travel, 0, 1);
+        let snapped = Math.round((root.min + r * (root.max - root.min)) / root.step) * root.step;
+        root.text = "\{snapped}";
+    }
+
+    HorizontalLayout {
+        Text {
+            text: label;
+            color: Tk.muted(dark);
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: "\{root.v}\{root.suffix}";
+            color: Tk.accent;
+            font-size: 12px;
+            font-weight: 700;
+        }
+    }
+    Rectangle {
+        height: 22px;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 6px;
+            border-radius: 3px;
+            background: Tk.border(dark);
+            Rectangle {
+                x: 0px;
+                width: 9px + (parent.width - 18px) * root.frac;
+                height: parent.height;
+                border-radius: 3px;
+                background: Tk.accent-grad;
+            }
+        }
+        Rectangle {
+            x: (parent.width - self.width) * root.frac;
+            y: (parent.height - self.height) / 2;
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            background: #FFFFFF;
+            border-width: 2px;
+            border-color: Tk.accent;
+            drop-shadow-blur: 4px;
+            drop-shadow-color: #00000040;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                    root.set-from(self.mouse-x, self.width);
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.set-from(self.mouse-x, self.width);
+                }
+            }
+        }
+    }
+}
+
+// Row of pill buttons; exactly one is selected. The caller maps index <-> value.
+export component TChips inherits VerticalLayout {
+    in property <bool> dark: true;
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> selected: -1;
+    in property <int> columns: 4;
+    callback picked(int);
+    spacing: 8px;
+
+    if label != "": Text {
+        text: label;
+        color: Tk.muted(dark);
+        font-size: 11px;
+        font-weight: 600;
+    }
+    GridLayout {
+        spacing: 8px;
+        for opt[i] in root.options: Rectangle {
+            row: Math.floor(i / root.columns);
+            col: Math.mod(i, root.columns);
+            height: 36px;
+            border-radius: 11px;
+            background: i == root.selected ? Tk.accent-grad : (ta.has-hover ? Tk.hover(root.dark) : Tk.field(root.dark));
+            border-width: i == root.selected ? 0px : 1px;
+            border-color: Tk.border(root.dark);
+            Text {
+                text: opt;
+                color: i == root.selected ? #FFFFFF : Tk.ink(root.dark);
+                font-size: 12px;
+                font-weight: i == root.selected ? 700 : 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.picked(i); }
+            }
+        }
+    }
+}
+
+// Big option with a title and a plain-language description.
+export component ChoiceCard inherits Rectangle {
+    in property <bool> dark: true;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> selected: false;
+    callback clicked;
+    height: 58px;
+    border-radius: 14px;
+    background: selected ? Tk.accent.with-alpha(0.14) : (ta.has-hover ? Tk.hover(dark) : Tk.surface(dark));
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Tk.accent : Tk.border(dark);
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            border-width: 2px;
+            border-color: root.selected ? Tk.accent : Tk.border(root.dark);
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Tk.accent;
+                visible: root.selected;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Tk.ink(root.dark);
+                font-size: 13px;
+                font-weight: 700;
+            }
+            Text {
+                text: root.description;
+                color: Tk.muted(root.dark);
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Number with − / + buttons and an editable field (seconds, counts, …).
+export component TStepper inherits VerticalLayout {
+    in property <bool> dark: true;
+    in property <string> label;
+    in property <string> unit: "";
+    in property <float> min: 0;
+    in property <float> max: 100000;
+    in property <float> step: 1;
+    in-out property <string> text;
+    spacing: 6px;
+
+    function nudge(d: float) {
+        root.text = "\{Math.clamp(root.text.to-float() + d, root.min, root.max)}";
+    }
+
+    Text {
+        text: label;
+        color: Tk.muted(dark);
+        font-size: 11px;
+        font-weight: 600;
+        overflow: elide;
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        MiniBtn { dark: root.dark; text: "−"; width: 40px; height: 40px; clicked => { root.nudge(-root.step); } }
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 40px;
+            border-radius: 11px;
+            background: Tk.field(dark);
+            border-width: 1px;
+            border-color: input.has-focus ? Tk.accent : Tk.border(dark);
+            TouchArea {
+                mouse-cursor: MouseCursor.text;
+                clicked => { input.focus(); }
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 6px;
+                input := TextInput {
+                    text <=> root.text;
+                    color: Tk.ink(dark);
+                    font-family: "Consolas";
+                    font-size: 14px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Tk.accent;
+                    selection-foreground-color: #FFFFFF;
+                }
+                if root.unit != "": Text {
+                    text: root.unit;
+                    color: Tk.muted(dark);
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        MiniBtn { dark: root.dark; text: "+"; width: 40px; height: 40px; clicked => { root.nudge(root.step); } }
+    }
+}
+
+// Colour picker: preset swatches write R/G/B (as strings) and show the result.
+export component TSwatches inherits VerticalLayout {
+    in property <bool> dark: true;
+    in property <string> label;
+    in-out property <string> r;
+    in-out property <string> g;
+    in-out property <string> b;
+    spacing: 8px;
+
+    property <[color]> palette: [
+        #FF4E22, #FF9A1F, #FFD23F, #3FBF6F, #19B5A5, #2F9BFF,
+        #5B6CFF, #A057FF, #FF5FA2, #1B1B1F, #8A8F98, #FFFFFF,
+    ];
+    property <int> ri: Math.round(root.r.to-float());
+    property <int> gi: Math.round(root.g.to-float());
+    property <int> bi: Math.round(root.b.to-float());
+
+    HorizontalLayout {
+        Text {
+            text: label;
+            color: Tk.muted(dark);
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+        }
+        Rectangle {
+            width: 36px;
+            height: 16px;
+            border-radius: 8px;
+            background: Colors.rgb(root.ri, root.gi, root.bi);
+            border-width: 1px;
+            border-color: Tk.border(dark);
+        }
+    }
+    GridLayout {
+        spacing: 8px;
+        for c[i] in root.palette: Rectangle {
+            row: Math.floor(i / 6);
+            col: Math.mod(i, 6);
+            height: 34px;
+            border-radius: 10px;
+            background: c;
+            border-width: (root.ri == c.red && root.gi == c.green && root.bi == c.blue) ? 3px : 1px;
+            border-color: (root.ri == c.red && root.gi == c.green && root.bi == c.blue) ? Tk.ink(root.dark) : Tk.border(root.dark);
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.r = "\{c.red}";
+                    root.g = "\{c.green}";
+                    root.b = "\{c.blue}";
+                }
+            }
+        }
+    }
+}
+
+// Mini picture frame showing which part of the image/video is selected.
+export component RegionPreview inherits Rectangle {
+    in property <bool> dark: true;
+    in property <float> rx: 0;
+    in property <float> ry: 0;
+    in property <float> rw: 100;
+    in property <float> rh: 100;
+    in property <image> frame;
+    height: 140px;
+    border-radius: 12px;
+    background: @linear-gradient(135deg, Tk.accent-hi.with-alpha(0.28) 0%, Tk.accent-lo.with-alpha(0.18) 100%);
+    border-width: 1px;
+    border-color: Tk.border(dark);
+    clip: true;
+
+    Image {
+        source: root.frame;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+    Rectangle {
+        x: parent.width * Math.clamp(root.rx, 0, 100) / 100;
+        y: parent.height * Math.clamp(root.ry, 0, 100) / 100;
+        width: parent.width * Math.clamp(root.rw, 0, 100) / 100;
+        height: parent.height * Math.clamp(root.rh, 0, 100) / 100;
+        background: Tk.accent.with-alpha(0.28);
+        border-width: 2px;
+        border-color: Tk.accent;
+        border-radius: 4px;
+    }
+}

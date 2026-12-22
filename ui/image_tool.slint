@@ -1,0 +1,301 @@
+import { Tk, Backdrop, Header, TButton, TField } from "theme.slint";
+import { TSlider, TChips, ChoiceCard, TSwatches, RegionPreview } from "controls.slint";
+import { RegionEditor } from "editors.slint";
+
+// Every mode maps its friendly controls onto value1..value5, exactly the
+// strings the Rust backend already validates. No codes to remember.
+export component ImageToolWindow inherits Window {
+    no-frame: false;
+    preferred-width: 540px;
+    preferred-height: 620px;
+    min-width: 460px;
+    title: "Tanjerin Image Tool";
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+    background: Tk.bg(dark-mode);
+
+    in-out property <bool> dark-mode: true;
+    in property <string> tool-title: "Image tool";
+    in property <string> source-summary: "1 image";
+    in property <string> mode: "region";
+    in property <string> label1: "X (%)";
+    in property <string> label2: "Y (%)";
+    in property <string> label3: "Width (%)";
+    in property <string> label4: "Height (%)";
+    in property <string> label5: "Fifth value";
+    in property <bool> fourth-visible: true;
+    in property <bool> fifth-visible: false;
+    in property <bool> second-visible: true;
+    in property <bool> third-visible: true;
+    in-out property <string> value1: "0";
+    in-out property <string> value2: "0";
+    in-out property <string> value3: "100";
+    in-out property <string> value4: "100";
+    in-out property <string> value5: "0";
+    in property <image> preview;
+    callback apply(string, string, string, string, string);
+    callback close-window();
+
+    property <int> v5: Math.round(value5.to-float());
+
+    Backdrop { dark: root.dark-mode; }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        Header {
+            dark: root.dark-mode;
+            title: tool-title;
+            subtitle: source-summary;
+        }
+        Text {
+            text: mode == "edit" ? "Tweak the look, or pick a one-click effect below. A new copy is created." : mode == "annotate" ? "Pick a style and colour. The original stays untouched." : mode == "metadata" ? "Add details to a new copy. Leave a field empty to skip it." : mode == "background" ? "Place the image on a colour and add space around it." : mode == "collage" ? "Combine all dropped images into one new picture." : mode == "compress" ? "Make the file smaller. Pick a format and a maximum size." : mode == "compress-pdf" ? "Choose how much to shrink the PDF." : mode == "redact" ? "Cover a part of the image so it can't be read." : "Choose the part of the image to keep.";
+            color: Tk.ink(root.dark-mode);
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        // ---------------------------------------------------------- crop
+        if mode == "region": VerticalLayout {
+            spacing: 14px;
+            RegionEditor {
+                dark: root.dark-mode;
+                preview: root.preview;
+                rx <=> root.value1;
+                ry <=> root.value2;
+                rw <=> root.value3;
+                rh <=> root.value4;
+            }
+            Text {
+                text: "Drag on the picture to choose what to keep. Drag the corners to resize, drag inside to move.";
+                color: Tk.muted(root.dark-mode);
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            TChips {
+                dark: root.dark-mode;
+                label: "Shape";
+                options: ["Free", "Square", "16:9", "4:3"];
+                selected: root.v5;
+                picked(i) => { root.value5 = "\{i}"; }
+            }
+        }
+
+        // -------------------------------------------------------- redact
+        if mode == "redact": VerticalLayout {
+            spacing: 14px;
+            RegionEditor {
+                dark: root.dark-mode;
+                preview: root.preview;
+                rx <=> root.value1;
+                ry <=> root.value2;
+                rw <=> root.value3;
+                rh <=> root.value4;
+            }
+            Text {
+                text: "Drag on the picture to draw the area to hide. Drag the corners to resize.";
+                color: Tk.muted(root.dark-mode);
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            TChips {
+                dark: root.dark-mode;
+                label: "Cover with";
+                options: ["Solid white", "Blur"];
+                columns: 2;
+                selected: root.v5;
+                picked(i) => { root.value5 = "\{i}"; }
+            }
+        }
+
+        // ---------------------------------------------------------- edit
+        if mode == "edit": VerticalLayout {
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 18px;
+                TSlider { dark: root.dark-mode; label: "Brightness"; min: -100; max: 100; text <=> root.value1; }
+                TSlider { dark: root.dark-mode; label: "Contrast"; min: -100; max: 100; text <=> root.value2; }
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                TSlider { dark: root.dark-mode; label: "Hue"; suffix: "°"; min: -180; max: 180; text <=> root.value3; }
+                TSlider { dark: root.dark-mode; label: "Saturation"; min: -100; max: 100; text <=> root.value4; }
+            }
+            TChips {
+                dark: root.dark-mode;
+                label: "Effect";
+                options: ["Keep colours", "Black & white", "Invert", "Flip ↔", "Flip ↕", "Rotate 90°", "Rotate 180°", "Rotate 270°"];
+                selected: root.v5;
+                picked(i) => { root.value5 = "\{i}"; }
+            }
+        }
+
+        // ------------------------------------------------------ compress
+        if mode == "compress": VerticalLayout {
+            spacing: 16px;
+            TChips {
+                dark: root.dark-mode;
+                label: "Format";
+                options: ["WebP (no quality loss)", "JPG (smallest)"];
+                columns: 2;
+                selected: root.value4 == "1" ? 1 : 0;
+                picked(i) => { root.value4 = "\{i}"; }
+            }
+            if root.value4 == "1": TSlider {
+                dark: root.dark-mode;
+                label: "Quality";
+                min: 1;
+                max: 100;
+                text <=> root.value1;
+            }
+            TChips {
+                dark: root.dark-mode;
+                label: "Maximum size (longest side)";
+                options: ["Original", "3840 px", "1920 px", "1280 px", "800 px"];
+                columns: 5;
+                selected: root.value2 == "0" ? 0 : (root.value2 == "3840" ? 1 : (root.value2 == "1920" ? 2 : (root.value2 == "1280" ? 3 : (root.value2 == "800" ? 4 : -1))));
+                picked(i) => {
+                    root.value2 = ["0", "3840", "1920", "1280", "800"][i];
+                    root.value3 = ["0", "3840", "1920", "1280", "800"][i];
+                }
+            }
+        }
+
+        // -------------------------------------------------- compress pdf
+        if mode == "compress-pdf": VerticalLayout {
+            spacing: 10px;
+            ChoiceCard {
+                dark: root.dark-mode;
+                title: "Lossless";
+                description: "Keeps text and quality, shrinks only what is safe.";
+                selected: root.value1 == "0";
+                clicked => { root.value1 = "0"; }
+            }
+            ChoiceCard {
+                dark: root.dark-mode;
+                title: "Balanced (150 DPI)";
+                description: "Pages become pictures. Good for screens and email.";
+                selected: root.value1 == "1";
+                clicked => { root.value1 = "1"; }
+            }
+            ChoiceCard {
+                dark: root.dark-mode;
+                title: "Smallest (96 DPI)";
+                description: "Lowest quality, tiniest file.";
+                selected: root.value1 == "2";
+                clicked => { root.value1 = "2"; }
+            }
+        }
+
+        // ------------------------------------------------------- collage
+        if mode == "collage": VerticalLayout {
+            spacing: 14px;
+            TChips {
+                dark: root.dark-mode;
+                label: "Layout";
+                options: ["Grid", "One row", "One column"];
+                columns: 3;
+                selected: root.v5;
+                picked(i) => { root.value5 = "\{i}"; }
+            }
+            if root.v5 == 0: TSlider {
+                dark: root.dark-mode;
+                label: "Columns";
+                min: 1;
+                max: 8;
+                text <=> root.value1;
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                TSlider { dark: root.dark-mode; label: "Picture size"; suffix: " px"; min: 64; max: 1024; step: 16; text <=> root.value2; }
+                TSlider { dark: root.dark-mode; label: "Spacing"; suffix: " px"; max: 100; text <=> root.value3; }
+            }
+            TSlider {
+                dark: root.dark-mode;
+                label: "Background (dark to light)";
+                max: 255;
+                text <=> root.value4;
+            }
+        }
+
+        // ---------------------------------------------------- background
+        if mode == "background": VerticalLayout {
+            spacing: 16px;
+            TSwatches {
+                dark: root.dark-mode;
+                label: "Colour";
+                r <=> root.value1;
+                g <=> root.value2;
+                b <=> root.value3;
+            }
+            TSlider {
+                dark: root.dark-mode;
+                label: "Space around the image";
+                suffix: "%";
+                text <=> root.value4;
+            }
+            TChips {
+                dark: root.dark-mode;
+                label: "Fill";
+                options: ["Solid", "Gradient"];
+                columns: 2;
+                selected: root.v5;
+                picked(i) => { root.value5 = "\{i}"; }
+            }
+        }
+
+        // ------------------------------------------------------ annotate
+        if mode == "annotate": VerticalLayout {
+            spacing: 16px;
+            TChips {
+                dark: root.dark-mode;
+                label: "Style";
+                options: ["Frame", "Arrow", "Highlight"];
+                columns: 3;
+                selected: root.v5;
+                picked(i) => { root.value5 = "\{i}"; }
+            }
+            TSwatches {
+                dark: root.dark-mode;
+                label: "Colour";
+                r <=> root.value2;
+                g <=> root.value3;
+                b <=> root.value4;
+            }
+            TSlider {
+                dark: root.dark-mode;
+                label: "Thickness";
+                suffix: " px";
+                min: 1;
+                max: 100;
+                text <=> root.value1;
+            }
+        }
+
+        // ------------------------------------------------------ metadata
+        if mode == "metadata": VerticalLayout {
+            spacing: 14px;
+            TField { dark: root.dark-mode; label: "Title"; text <=> root.value1; }
+            TField { dark: root.dark-mode; label: "Author"; text <=> root.value2; }
+            TField { dark: root.dark-mode; label: "Comment"; text <=> root.value3; }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            TButton {
+                dark: root.dark-mode;
+                text: "Cancel";
+                clicked => { root.close-window(); }
+            }
+            TButton {
+                dark: root.dark-mode;
+                text: "Create copy";
+                primary: true;
+                clicked => { root.apply(root.value1, root.value2, root.value3, root.value4, root.value5); }
+            }
+        }
+    }
+}

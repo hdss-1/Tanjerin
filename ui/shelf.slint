@@ -1,0 +1,57 @@
+import { Tk, Backdrop, Header, TButton, Well } from "theme.slint";
+
+export component ShelfWindow inherits Window {
+    no-frame: false;
+    preferred-width: 440px;
+    preferred-height: 380px;
+    min-width: 380px;
+    title: "Tanjerin Shelf";
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+    background: Tk.bg(dark-mode);
+
+    in-out property <bool> dark-mode: true;
+    in-out property <bool> pinned: false;
+    in property <string> items-summary: "No files on the shelf";
+    callback close-window();
+    callback pin(bool);
+    callback drag-out();
+
+    Backdrop { dark: root.dark-mode; }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 18px;
+
+        Header {
+            dark: root.dark-mode;
+            title: "Floating shelf";
+            subtitle: "Holds links to local files. Drag them out into any app.";
+        }
+        Well {
+            dark: root.dark-mode;
+            text: items-summary;
+            vertical-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            TButton {
+                dark: root.dark-mode;
+                text: "Close";
+                clicked => { root.close-window(); }
+            }
+            TButton {
+                dark: root.dark-mode;
+                text: root.pinned ? "Pinned" : "Pin";
+                clicked => { root.pin(!root.pinned); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            TButton {
+                dark: root.dark-mode;
+                text: "Drag out";
+                primary: true;
+                clicked => { root.drag-out(); }
+            }
+        }
+    }
+}

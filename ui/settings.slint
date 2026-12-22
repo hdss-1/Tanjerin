@@ -1,0 +1,79 @@
+import { Tk, Backdrop, Header, Card, TButton, SettingRow, Divider } from "theme.slint";
+
+export component SettingsWindow inherits Window {
+    no-frame: false;
+    preferred-width: 420px;
+    preferred-height: 460px;
+    min-width: 380px;
+    title: "Tanjerin Settings";
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+    background: Tk.bg(dark-mode);
+
+    in-out property <bool> dark-mode: true;
+    in-out property <bool> glass-enabled: false;
+    in-out property <bool> launch-at-login: false;
+
+    callback save(bool, bool, bool);
+    callback close-window();
+
+    Backdrop { dark: root.dark-mode; }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 20px;
+
+        Header {
+            dark: root.dark-mode;
+            title: "Settings";
+            subtitle: "Everything stays on this PC";
+        }
+
+        Card {
+            dark: root.dark-mode;
+            vertical-stretch: 0;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                SettingRow {
+                    dark: root.dark-mode;
+                    title: "Dark mode";
+                    description: "Warm night palette for menus and windows";
+                    checked <=> root.dark-mode;
+                }
+                Divider { dark: root.dark-mode; }
+                SettingRow {
+                    dark: root.dark-mode;
+                    title: "Glass petals";
+                    description: "Translucent radial menu instead of solid";
+                    checked <=> root.glass-enabled;
+                }
+                Divider { dark: root.dark-mode; }
+                SettingRow {
+                    dark: root.dark-mode;
+                    title: "Launch at login";
+                    description: "Optional per-user Windows startup";
+                    checked <=> root.launch-at-login;
+                }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            TButton {
+                dark: root.dark-mode;
+                text: "Cancel";
+                clicked => { root.close-window(); }
+            }
+            TButton {
+                dark: root.dark-mode;
+                text: "Save";
+                primary: true;
+                clicked => { root.save(root.dark-mode, root.glass-enabled, root.launch-at-login); }
+            }
+        }
+    }
+}

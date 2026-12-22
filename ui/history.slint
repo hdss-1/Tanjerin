@@ -1,0 +1,43 @@
+import { Tk, Backdrop, Header, TButton, Well } from "theme.slint";
+
+export component HistoryWindow inherits Window {
+    no-frame: false;
+    preferred-width: 480px;
+    preferred-height: 400px;
+    min-width: 380px;
+    title: "Tanjerin History";
+    default-font-family: "Segoe UI";
+    icon: @image-url("../assets/logo-256.png");
+    background: Tk.bg(dark-mode);
+
+    in-out property <bool> dark-mode: true;
+    in property <string> summary: "No completed jobs yet";
+    callback close-window();
+
+    Backdrop { dark: root.dark-mode; }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 18px;
+
+        Header {
+            dark: root.dark-mode;
+            title: "Recent jobs";
+            subtitle: "Stored locally. Paths and contents are never recorded.";
+        }
+        Well {
+            dark: root.dark-mode;
+            text: summary;
+            vertical-stretch: 1;
+        }
+        HorizontalLayout {
+            alignment: end;
+            TButton {
+                dark: root.dark-mode;
+                text: "Close";
+                primary: true;
+                clicked => { root.close-window(); }
+            }
+        }
+    }
+}
